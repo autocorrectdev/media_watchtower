@@ -26,7 +26,7 @@ except ImportError:  # host metrics degrade gracefully without psutil
 BASE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 CONFIG_FILE = os.path.join(BASE_DIR, "config.json")
 
-APP_VERSION = "0.2.0-alpha1"
+APP_VERSION = "0.2.0-alpha2"
 HISTORY_CAP = 240          # samples kept per series (~2h at a 30s interval)
 EVENT_CAP = 120
 STRIP_CAP = 60             # checks shown in the per-service uptime strip
@@ -43,6 +43,8 @@ DEFAULT_APPS = {
                   "restart_cmd": "", "api_key": ""},
     "Pihole": {"url": "http://127.0.0.1:80", "type": "pihole", "enabled": False,
                "restart_cmd": "", "api_key": ""},
+    "Cluck": {"url": "http://127.0.0.1:2500", "type": "cluck", "enabled": True,
+              "restart_cmd": "", "api_key": ""},
 }
 
 
@@ -62,7 +64,8 @@ def default_vault():
         "users": {},
         "apps": {name: dict(cfg) for name, cfg in DEFAULT_APPS.items()},
         "metrics": {name: _default_metrics() for name in DEFAULT_APPS},
-        "settings": {"webhook_url": "", "alert_cooldown_sec": 900, "self_heal": False},
+        "settings": {"webhook_url": "", "alert_cooldown_sec": 900, "self_heal": False,
+                     "digest_enabled": False, "digest_hour": 8},
         "events": [],
         "host": {},
         "host_history": [],
@@ -113,7 +116,8 @@ def host_metrics():
     out = {"cpu_pct": None, "cpu_per_core": [], "ram_pct": None, "ram_used": None,
            "ram_total": None, "swap_pct": None, "disks": [], "load": None,
            "uptime_sec": None, "net_up_bps": None, "net_down_bps": None,
-           "cpu_temp": None, "top_processes": []}
+           "cpu_temp": None, "top_processes": [], "docker_available": False,
+           "docker_containers": []}
     if psutil is None:
         return out
     out["cpu_pct"] = psutil.cpu_percent(interval=None)
@@ -158,6 +162,9 @@ def host_metrics():
             continue
     procs.sort(key=lambda x: x["cpu"], reverse=True)
     out["top_processes"] = procs[:6]
+    available, containers = docker_containers()
+    out["docker_available"] = available
+    out["docker_containers"] = containers
     return out
 
 
@@ -167,6 +174,81 @@ def _timed_get(url, timeout=3, **kw):
     start = time.time()
     r = requests.get(url, timeout=timeout, **kw)
     return r, int((time.time() - start) * 1000)
+
+
+
+def _check_cluck(target):
+    """Cluck is a web app: healthy when its UI answers with HTTP 200."""
+    r, ms = _timed_get(target)
+    if r.status_code != 200:
+        raise ValueError(f"Cluck UI returned HTTP {r.status_code}")
+    extra = {}
+    if "cluck" in (r.text or "").lower() or "xitter" in (r.text or "").lower():
+        extra["app"] = "Cluck"
+    return "Healthy", "Cluck is up and serving its web app.", ms, extra
+
+
+def _check_tcp(target):
+    """TCP connect check. The URL field holds host:port (scheme optional)."""
+    import socket
+    from urllib.parse import urlparse
+    raw = target if "//" in target else "//" + target
+    parsed = urlparse(raw)
+    host = parsed.hostname or "127.0.0.1"
+    port = parsed.port or 80
+    start = time.time()
+    with socket.create_connection((host, port), timeout=3):
+        pass
+    ms = int((time.time() - start) * 1000)
+    return "Healthy", f"TCP port {host}:{port} accepts connections.", ms, {"port": port}
+
+
+def _check_systemd(unit):
+    """systemd unit check. The URL field holds the unit name."""
+    unit = unit.strip()
+    try:
+        proc = subprocess.run(["systemctl", "is-active", unit],
+                              capture_output=True, text=True, timeout=5)
+    except FileNotFoundError:
+        raise ValueError("systemctl is not available on this host")
+    state = (proc.stdout or "").strip()
+    if state == "active":
+        return "Healthy", f"systemd unit {unit} is active.", None, {"state": state}
+    return "Unhealthy", f"systemd unit {unit} is '{state or 'unknown'}'.", None, {"state": state}
+
+
+def _check_docker(container):
+    """Docker container check. The URL field holds the container name."""
+    container = container.strip()
+    try:
+        proc = subprocess.run(["docker", "inspect", "-f", "{{.State.Status}}", container],
+                              capture_output=True, text=True, timeout=5)
+    except FileNotFoundError:
+        raise ValueError("docker is not available on this host")
+    if proc.returncode != 0:
+        raise ValueError(f"container '{container}' not found")
+    state = (proc.stdout or "").strip()
+    if state == "running":
+        return "Healthy", f"container {container} is running.", None, {"state": state}
+    return "Unhealthy", f"container {container} is '{state}'.", None, {"state": state}
+
+
+def docker_containers():
+    """(available, [{name, image, status}]) from the local docker CLI."""
+    try:
+        proc = subprocess.run(
+            ["docker", "ps", "-a", "--format", "{{.Names}}\t{{.Image}}\t{{.Status}}"],
+            capture_output=True, text=True, timeout=5)
+    except (FileNotFoundError, Exception):
+        return False, []
+    if proc.returncode != 0:
+        return False, []
+    out = []
+    for line in (proc.stdout or "").strip().splitlines():
+        parts = line.split("\t")
+        if len(parts) == 3:
+            out.append({"name": parts[0], "image": parts[1], "status": parts[2]})
+    return True, out
 
 
 def check_service(name, cfg):
@@ -213,6 +295,14 @@ def check_service(name, cfg):
             if j.get("status") == "disabled":
                 return "Degraded", "Pi-hole is up but blocking is turned off.", ms, extra
             return "Healthy", "Pi-hole API responding, blocking active.", ms, extra
+        if kind == "cluck":
+            return _check_cluck(target)
+        if kind == "tcp":
+            return _check_tcp(target)
+        if kind == "systemd":
+            return _check_systemd(target)
+        if kind == "docker":
+            return _check_docker(target)
         # generic web endpoint
         r, ms = _timed_get(target)
         if r.status_code >= 400:
@@ -291,6 +381,37 @@ def summary_status(vault):
     return ". ".join(bits) + "."
 
 
+
+def maybe_send_digest(vault):
+    """Once a day at the configured hour, post a summary to Discord."""
+    settings = vault.get("settings", {})
+    if not settings.get("digest_enabled"):
+        return
+    webhook = settings.get("webhook_url", "")
+    if not webhook:
+        return
+    now = time.localtime()
+    if now.tm_hour != int(settings.get("digest_hour", 8)):
+        return
+    today = time.strftime("%Y-%m-%d", now)
+    if vault.get("last_digest") == today:
+        return
+    vault["last_digest"] = today
+    lines = [vault.get("summary") or summary_status(vault), ""]
+    for name, m in vault.get("metrics", {}).items():
+        icon = {"Healthy": "🟢", "Degraded": "🟡", "Unhealthy": "🔴"}.get(m["status"], "⚪")
+        pct = ""
+        total = m["uptime"] + m["downtime"]
+        if total:
+            pct = f" ({100 * m['uptime'] / total:.0f}% uptime)"
+        lines.append(f"{icon} **{name}** — {m['status']}{pct}")
+    host = vault.get("host", {})
+    if host.get("cpu_pct") is not None:
+        lines.append(f"\nHost: CPU {host['cpu_pct']:.0f}%, RAM {host['ram_pct']:.0f}%")
+    if send_discord(webhook, "🗼 Media Watchtower daily digest", "\n".join(lines), 3447003):
+        add_event(vault, "digest", "Daily digest sent to Discord.")
+
+
 def run_infrastructure_poll():
     with _lock:
         vault = load_local_vault()
@@ -342,6 +463,7 @@ def run_infrastructure_poll():
                 _maybe_heal(vault, name, cfg, metric)
 
         vault["summary"] = summary_status(vault)
+        maybe_send_digest(vault)
         save_local_vault(vault)
         return vault
 

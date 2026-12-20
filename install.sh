@@ -1,59 +1,74 @@
 #!/usr/bin/env bash
 # ==============================================================================
-# 🗼 MEDIA WATCHTOWER - AUTOMATED INSTALLATION MATRIX
+# MEDIA WATCHTOWER - INSTALLER / UPDATER
 # ==============================================================================
-set -e
+# Installs Media Watchtower into ~/media_watchtower and starts it.
+# Safe to re-run: an existing install is updated in place and its
+# config.json (accounts, services, settings) is preserved.
+#
+# Usage:
+#   ./install.sh [branch]
+# Branch defaults to the repository's default branch. Pass "alpha" to run
+# the newest alpha build.
+set -euo pipefail
 
-echo "[*] Initializing system dependency configuration check..."
-if ! command -v python3 &> /dev/null; then
-    echo "[!] Error: Python 3 ecosystem infrastructure missing. Run: sudo apt install python3 python3-pip -y"
+REPO_URL="https://github.com/autocorrectdev/media_watchtower.git"
+BRANCH="${1:-}"
+TARGET_DIR="$HOME/media_watchtower"
+
+echo "[*] Media Watchtower installer"
+echo "[*] Target directory: $TARGET_DIR"
+
+# --- prerequisites -----------------------------------------------------------
+if ! command -v python3 >/dev/null 2>&1; then
+    echo "[!] Python 3 is missing. Install it first:  sudo apt install python3 python3-venv python3-pip -y"
+    exit 1
+fi
+if ! command -v git >/dev/null 2>&1; then
+    echo "[!] git is missing. Install it first:  sudo apt install git -y"
+    exit 1
+fi
+if ! python3 -c "import venv" >/dev/null 2>&1; then
+    echo "[!] The python3 venv module is missing. Install it first:  sudo apt install python3-venv -y"
     exit 1
 fi
 
-if ! command -v git &> /dev/null; then
-    echo "[!] Error: Git tool tree missing. Run: sudo apt install git -y"
-    exit 1
+# --- fetch or update the code ------------------------------------------------
+if [ -d "$TARGET_DIR/.git" ]; then
+    echo "[*] Existing install found. Updating in place (config.json is kept)..."
+    cd "$TARGET_DIR"
+    git fetch origin
+    if [ -n "$BRANCH" ]; then
+        git checkout "$BRANCH"
+    fi
+    git pull --ff-only
+else
+    echo "[*] Downloading Media Watchtower..."
+    if [ -n "$BRANCH" ]; then
+        git clone --branch "$BRANCH" "$REPO_URL" "$TARGET_DIR"
+    else
+        git clone "$REPO_URL" "$TARGET_DIR"
+    fi
+    cd "$TARGET_DIR"
 fi
 
-# Define path configurations using your actual username
-TARGET_DIR="/home/cole/media_watchtower"
-
-if [ -d "$TARGET_DIR" ]; then
-    echo "[*] Pre-existing node footprint detected. Wiping local environment storage..."
-    rm -rf "$TARGET_DIR"
+# --- python environment ------------------------------------------------------
+# A private virtual environment inside the install folder: no sudo, no
+# --break-system-packages, nothing sprayed into the system Python.
+if [ ! -x ".venv/bin/python" ]; then
+    echo "[*] Creating the Python environment..."
+    python3 -m venv .venv
 fi
+echo "[*] Installing dependencies..."
+.venv/bin/pip install --quiet --upgrade pip
+.venv/bin/pip install --quiet -r requirements.txt
 
-echo "[*] Fetching application package clusters from cloud repository..."
-# FIX: Updated to your exact underscore URL
-git clone "https://github.com/autocorrectdev/media_watchtower.git" "$TARGET_DIR"
+chmod +x run.py media-watchtower 2>/dev/null || true
 
-# FIX: Changing directory into the correct folder name
-cd "$TARGET_DIR"
+# --- launch ------------------------------------------------------------------
+echo "[*] Starting Media Watchtower..."
+.venv/bin/python run.py
 
-echo "[*] Deploying runtime configuration vault..."
-cat << 'EOF' > config.json
-{
-    "is_installed": false,
-    "custom_logo_url": "",
-    "global_check_interval": 30,
-    "users": {},
-    "apps": {
-        "Jellyfin": {"url": "http://127.0.0.1:8096", "type": "jellyfin", "enabled": true},
-        "Threadfin": {"url": "http://127.0.0.1:34400", "type": "threadfin", "enabled": true},
-        "Pihole": {"url": "http://127.0.0.1:80", "type": "pihole", "enabled": false}
-    },
-    "metrics": {
-        "Jellyfin": {"uptime": 0, "downtime": 0, "status": "Offline Data", "log": "Awaiting execution loop..."},
-        "Threadfin": {"uptime": 0, "downtime": 0, "status": "Offline Data", "log": "Awaiting execution loop..."},
-        "Pihole": {"uptime": 0, "downtime": 0, "status": "Disabled", "log": "Monitoring loop inactive."}
-    }
-}
-EOF
-
-echo "[*] Granting execution tokens to core application files..."
-chmod +x run.py
-
-echo "[*] Launching system daemon threads detached in user memory spaces..."
-python3 run.py
-
-exit 0
+echo ""
+echo "[+] Done. Open the web interface URL printed above."
+echo "[+] Stop it later with:  cd \"$TARGET_DIR\" && .venv/bin/python run.py --stop"

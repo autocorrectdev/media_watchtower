@@ -1,3 +1,21 @@
+media-watchtower (0.2.0~alpha2-1) unstable; urgency=medium
+
+  * Cluck is now a first-class monitored service (dedicated check type,
+    in the default service set on port 2500).
+  * New check types: TCP port, systemd unit and Docker container,
+    alongside Jellyfin, Threadfin, Pi-hole, Cluck and generic web.
+  * Dashboard shows the host's Docker containers when Docker is present.
+  * Optional daily Discord digest (summary plus per-service uptime) at a
+    configured hour.
+  * Control panel can export and import the service and settings
+    configuration as JSON (passwords are never exported).
+  * install.sh rewritten: installs into the user's home directory,
+    updates in place without wiping config.json, uses a private Python
+    virtual environment instead of system pip, and points at the current
+    repository.
+
+ -- crazymolemusic <ofelectornic@gmail.com>  Sun, 20 Dec 2026 09:48:00 -0700
+
 media-watchtower (0.2.0~alpha1-1) unstable; urgency=medium
 
   * Restructured into the core/ and web/ layout (core/engine.py,

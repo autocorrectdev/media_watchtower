@@ -5,8 +5,10 @@ import secrets
 import time
 from functools import wraps
 
-from flask import (Flask, jsonify, redirect, render_template, request,
-                   session, url_for)
+import json
+
+from flask import (Flask, Response, jsonify, redirect, render_template,
+                   request, session, url_for)
 
 from core import auth
 from core.engine import (APP_VERSION, BASE_DIR, add_event, load_local_vault,
@@ -185,6 +187,11 @@ def settings():
                 pass
             vault["settings"]["webhook_url"] = (request.form.get("webhook") or "").strip()
             vault["settings"]["self_heal"] = "self_heal" in request.form
+            vault["settings"]["digest_enabled"] = "digest_on" in request.form
+            try:
+                vault["settings"]["digest_hour"] = min(23, max(0, int(request.form.get("digest_hour") or 8)))
+            except ValueError:
+                pass
             try:
                 vault["settings"]["alert_cooldown_sec"] = max(
                     0, int(request.form.get("cooldown") or 900))
@@ -241,6 +248,28 @@ def settings():
                 notice = "Your password has been changed."
             else:
                 notice = err or "Current password did not match."
+        elif action == "import":
+            f = request.files.get("import_file")
+            try:
+                data = json.load(f) if f else {}
+                if isinstance(data.get("apps"), dict):
+                    vault["apps"] = data["apps"]
+                    for name in vault["apps"]:
+                        vault["metrics"].setdefault(name, {
+                            "uptime": 0, "downtime": 0, "status": "Offline Data",
+                            "log": "Imported. Awaiting execution loop...", "latency_ms": None,
+                            "last_change": None, "consecutive_failures": 0,
+                            "last_heal": None, "extra": {}, "strip": []})
+                    for name in list(vault["metrics"]):
+                        if name not in vault["apps"]:
+                            del vault["metrics"][name]
+                if isinstance(data.get("settings"), dict):
+                    vault["settings"].update(data["settings"])
+                if "global_check_interval" in data:
+                    vault["global_check_interval"] = data["global_check_interval"]
+                notice = "Configuration imported."
+            except Exception as e:
+                notice = f"Import failed: {e}"
         elif action == "test_webhook":
             sent = send_discord(
                 vault["settings"].get("webhook_url", ""),
@@ -259,6 +288,21 @@ def settings():
 def test_trigger():
     run_infrastructure_poll()
     return redirect(url_for("dashboard"))
+
+
+@web_app.route("/settings/export")
+@admin_required
+def settings_export():
+    vault = load_local_vault()
+    payload = {
+        "watchtower_config_version": APP_VERSION,
+        "global_check_interval": vault.get("global_check_interval", 30),
+        "custom_logo_url": vault.get("custom_logo_url", ""),
+        "apps": vault.get("apps", {}),
+        "settings": vault.get("settings", {}),
+    }
+    return Response(json.dumps(payload, indent=2), mimetype="application/json",
+                    headers={"Content-Disposition": "attachment; filename=watchtower-config.json"})
 
 
 # ---------------------------------------------------------------------- API

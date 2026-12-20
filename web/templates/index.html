@@ -91,6 +91,12 @@
     {% endfor %}
 </div>
 
+<div class="panel mb-4" id="docker-panel" style="display:none">
+    <h6><i class="bi bi-box-seam me-1"></i> Docker containers</h6>
+    <table class="wt-table"><thead><tr><th>Container</th><th>Image</th><th>Status</th></tr></thead>
+    <tbody id="docker-body"></tbody></table>
+</div>
+
 <div class="panel">
     <h6><i class="bi bi-clock-history me-1"></i> Event log</h6>
     <div id="event-feed">
@@ -143,6 +149,10 @@ async function refresh() {
             document.getElementById('kpi-net-down').textContent = fmtRate(host.net_down_bps);
             document.getElementById('kpi-net-up').textContent = fmtRate(host.net_up_bps);
             document.getElementById('kpi-uptime').textContent = 'host uptime ' + fmtDur(host.uptime_sec);
+            const dp = document.getElementById('docker-panel');
+            if (host.docker_available) { dp.style.display = '';
+                document.getElementById('docker-body').innerHTML = (host.docker_containers || []).map(c => `<tr><td>${c.name}</td><td>${c.image}</td><td>${c.status}</td></tr>`).join('') || '<tr><td colspan="3" class="kpi-sub">No containers</td></tr>';
+            } else { dp.style.display = 'none'; }
             const tb = document.getElementById('proc-body');
             tb.innerHTML = (host.top_processes || []).map(p => `<tr><td>${p.name}</td><td class="text-end">${p.cpu}</td><td class="text-end">${p.ram}</td></tr>`).join('') || '<tr><td colspan="3" class="kpi-sub">No data</td></tr>';
         }
