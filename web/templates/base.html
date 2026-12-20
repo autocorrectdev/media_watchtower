@@ -1,0 +1,96 @@
+<!DOCTYPE html>
+<html lang="en" data-bs-theme="dark">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>{% block title %}Media Watchtower{% endblock %}</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css" rel="stylesheet">
+    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.3/dist/chart.umd.min.js"></script>
+    <style>
+        :root { --wt-bg: #0b0c0f; --wt-panel: #16181d; --wt-panel2: #1d2026; --wt-border: #2a2e37;
+                --wt-text: #e8eaed; --wt-dim: #9aa0a6; --wt-accent: #4f8ff7; --wt-green: #3fb68b;
+                --wt-red: #e5484d; --wt-amber: #f5a524; }
+        body { background: var(--wt-bg); color: var(--wt-text); font-family: "Inter", system-ui, sans-serif; }
+        .wt-sidebar { width: 248px; min-height: 100vh; background: var(--wt-panel); border-right: 1px solid var(--wt-border);
+                      position: fixed; top: 0; left: 0; padding: 20px 14px; display: flex; flex-direction: column; z-index: 100; }
+        .wt-main { margin-left: 248px; padding: 28px 32px; }
+        @media (max-width: 860px) { .wt-sidebar { display: none; } .wt-main { margin-left: 0; padding: 18px; } }
+        .wt-brand { display: flex; align-items: center; gap: 10px; font-weight: 700; font-size: 1.05rem; padding: 4px 8px 18px; }
+        .wt-brand img { max-height: 38px; max-width: 170px; object-fit: contain; }
+        .wt-brand .tower { font-size: 1.5rem; color: var(--wt-accent); }
+        .wt-link { display: flex; align-items: center; gap: 10px; padding: 9px 12px; border-radius: 8px; color: var(--wt-dim);
+                   text-decoration: none; font-size: .93rem; margin-bottom: 2px; }
+        .wt-link:hover { background: var(--wt-panel2); color: var(--wt-text); }
+        .wt-link.active { background: var(--wt-panel2); color: var(--wt-text); box-shadow: inset 2px 0 0 var(--wt-accent); }
+        .wt-userbox { margin-top: auto; border-top: 1px solid var(--wt-border); padding-top: 14px; display: flex; gap: 10px; align-items: center; }
+        .wt-userbox img { width: 36px; height: 36px; border-radius: 50%; object-fit: cover; }
+        .panel { background: var(--wt-panel); border: 1px solid var(--wt-border); border-radius: 12px; padding: 18px; height: 100%; }
+        .panel h6 { color: var(--wt-dim); text-transform: uppercase; letter-spacing: .06em; font-size: .72rem; margin-bottom: 10px; }
+        .kpi-value { font-size: 1.9rem; font-weight: 700; line-height: 1.05; }
+        .kpi-sub { color: var(--wt-dim); font-size: .82rem; }
+        .meter { height: 7px; background: var(--wt-panel2); border-radius: 4px; overflow: hidden; margin-top: 10px; }
+        .meter > div { height: 100%; border-radius: 4px; transition: width .6s ease; }
+        .pill { padding: 3px 10px; border-radius: 999px; font-size: .72rem; font-weight: 700; letter-spacing: .03em; }
+        .pill-healthy { background: rgba(63,182,139,.16); color: var(--wt-green); }
+        .pill-unhealthy { background: rgba(229,72,77,.16); color: var(--wt-red); }
+        .pill-degraded { background: rgba(245,165,36,.16); color: var(--wt-amber); }
+        .pill-disabled, .pill-offline { background: rgba(154,160,166,.16); color: var(--wt-dim); }
+        .strip { display: flex; gap: 2px; margin-top: 12px; }
+        .strip span { flex: 1; height: 18px; border-radius: 2px; background: var(--wt-panel2); }
+        .strip span.up { background: var(--wt-green); }
+        .strip span.down { background: var(--wt-red); }
+        .summary-banner { border: 1px solid var(--wt-border); border-left: 4px solid var(--wt-green);
+                          background: var(--wt-panel); border-radius: 10px; padding: 14px 18px; font-size: 1.02rem; }
+        .summary-banner.warn { border-left-color: var(--wt-amber); }
+        .summary-banner.bad { border-left-color: var(--wt-red); }
+        .event-row { display: flex; gap: 12px; padding: 8px 0; border-bottom: 1px solid var(--wt-border); font-size: .88rem; }
+        .event-row:last-child { border-bottom: none; }
+        .event-ts { color: var(--wt-dim); white-space: nowrap; font-variant-numeric: tabular-nums; }
+        .form-control, .form-select { background: var(--wt-panel2); border-color: var(--wt-border); color: var(--wt-text); }
+        .form-control:focus, .form-select:focus { background: var(--wt-panel2); color: var(--wt-text); border-color: var(--wt-accent); box-shadow: none; }
+        .btn-wt { background: var(--wt-accent); border: none; color: #fff; font-weight: 600; }
+        .btn-wt:hover { background: #3a78e0; color: #fff; }
+        .auth-wrap { min-height: 100vh; display: flex; align-items: center; justify-content: center; padding: 20px; }
+        .auth-card { width: 100%; max-width: 420px; background: var(--wt-panel); border: 1px solid var(--wt-border);
+                     border-radius: 14px; padding: 30px; }
+        .latency { font-variant-numeric: tabular-nums; color: var(--wt-dim); font-size: .82rem; }
+        table.wt-table { width: 100%; font-size: .88rem; }
+        table.wt-table td, table.wt-table th { padding: 6px 4px; border-bottom: 1px solid var(--wt-border); }
+    </style>
+    {% block head %}{% endblock %}
+</head>
+<body>
+{% if view not in ['login', 'install'] %}
+<div class="wt-sidebar">
+    <div class="wt-brand">
+        {% if config.custom_logo_url %}
+            <img src="{{ config.custom_logo_url }}" alt="Watchtower">
+        {% else %}
+            <span class="tower"><i class="bi bi-broadcast-pin"></i></span><span>Media Watchtower</span>
+        {% endif %}
+    </div>
+    <a href="{{ url_for('dashboard') }}" class="wt-link {% if view=='dash' %}active{% endif %}"><i class="bi bi-speedometer2"></i> Dashboard</a>
+    {% if session.get('role') == 'Admin' %}
+    <a href="{{ url_for('settings') }}" class="wt-link {% if view=='prefs' %}active{% endif %}"><i class="bi bi-sliders"></i> Control Panel</a>
+    <a href="{{ url_for('test_trigger') }}" class="wt-link"><i class="bi bi-arrow-repeat"></i> Run Diagnostics Now</a>
+    {% endif %}
+    <div class="wt-userbox">
+        {% if session.get('pfp') %}<img src="{{ session.get('pfp') }}" alt="">{% else %}<span style="font-size:1.6rem;color:var(--wt-dim)"><i class="bi bi-person-circle"></i></span>{% endif %}
+        <div style="min-width:0">
+            <div style="font-weight:600;font-size:.9rem">{{ session.get('user') }}</div>
+            <div style="color:var(--wt-dim);font-size:.75rem">{{ session.get('role') }} · v{{ version }}</div>
+        </div>
+        <a href="{{ url_for('logout') }}" class="wt-link" style="margin-left:auto" title="Log out"><i class="bi bi-box-arrow-right"></i></a>
+    </div>
+</div>
+<div class="wt-main">
+    {% block content %}{% endblock %}
+</div>
+{% else %}
+    {% block auth_content %}{% endblock %}
+{% endif %}
+<script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
+{% block scripts %}{% endblock %}
+</body>
+</html>

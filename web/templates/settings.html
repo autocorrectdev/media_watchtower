@@ -1,0 +1,117 @@
+{% extends "base.html" %}
+{% block title %}Control Panel · Media Watchtower{% endblock %}
+{% block content %}
+<h3 class="mb-3"><i class="bi bi-sliders me-2"></i>Control Panel</h3>
+{% if notice %}<div class="alert alert-info py-2">{{ notice }}</div>{% endif %}
+
+<div class="row g-3">
+<div class="col-lg-6">
+    <div class="panel mb-3">
+        <h6>Global Settings</h6>
+        <form method="post">
+            <input type="hidden" name="action" value="global">
+            <div class="mb-3"><label class="form-label">Branding Logo URL</label>
+                <input type="text" name="logo" class="form-control" value="{{ config.custom_logo_url }}"></div>
+            <div class="row">
+                <div class="col-md-6 mb-3"><label class="form-label">Check Interval (seconds)</label>
+                    <input type="number" name="interval" class="form-control" min="10" value="{{ config.global_check_interval }}"></div>
+                <div class="col-md-6 mb-3"><label class="form-label">Alert Cooldown (seconds)</label>
+                    <input type="number" name="cooldown" class="form-control" min="0" value="{{ config.settings.alert_cooldown_sec }}"></div>
+            </div>
+            <div class="mb-3"><label class="form-label">Discord Webhook URL</label>
+                <input type="text" name="webhook" class="form-control" value="{{ config.settings.webhook_url }}" placeholder="https://discord.com/api/webhooks/…">
+                <div class="form-text" style="color:var(--wt-dim)">Alerts fire when a service goes down, degrades, or recovers.</div></div>
+            <div class="form-check mb-3">
+                <input class="form-check-input" type="checkbox" name="self_heal" id="selfHeal" {% if config.settings.self_heal %}checked{% endif %}>
+                <label class="form-check-label" for="selfHeal">Self-healing: run a service's restart command after {{ 3 }} straight failures</label>
+            </div>
+            <button type="submit" class="btn btn-wt">Save Global Settings</button>
+        </form>
+        <form method="post" class="mt-2">
+            <input type="hidden" name="action" value="test_webhook">
+            <button type="submit" class="btn btn-outline-light btn-sm"><i class="bi bi-discord me-1"></i>Send Test Discord Alert</button>
+        </form>
+    </div>
+
+    <div class="panel">
+        <h6>Your Password</h6>
+        <form method="post">
+            <input type="hidden" name="action" value="password">
+            <div class="mb-3"><input type="password" name="current_password" class="form-control" placeholder="Current password" required></div>
+            <div class="mb-3"><input type="password" name="new_password" class="form-control" placeholder="New password (min 8 chars, 1 numeral)" required></div>
+            <button type="submit" class="btn btn-wt">Change Password</button>
+        </form>
+    </div>
+</div>
+
+<div class="col-lg-6">
+    <div class="panel mb-3">
+        <h6>Add / Edit a Monitored Service</h6>
+        <form method="post">
+            <input type="hidden" name="action" value="service">
+            <div class="row">
+                <div class="col-md-6 mb-3"><label class="form-label">Name</label>
+                    <input type="text" name="svc_name" class="form-control" placeholder="Jellyfin" required></div>
+                <div class="col-md-6 mb-3"><label class="form-label">Type</label>
+                    <select name="svc_type" class="form-select">
+                        <option value="jellyfin">Jellyfin</option>
+                        <option value="threadfin">Threadfin</option>
+                        <option value="pihole">Pi-hole</option>
+                        <option value="web">Generic web endpoint</option>
+                    </select></div>
+            </div>
+            <div class="mb-3"><label class="form-label">Base URL</label>
+                <input type="text" name="svc_url" class="form-control" placeholder="http://127.0.0.1:8096" required></div>
+            <div class="mb-3"><label class="form-label">API Key <span style="color:var(--wt-dim)">(optional, Jellyfin session counts)</span></label>
+                <input type="text" name="svc_api_key" class="form-control"></div>
+            <div class="mb-3"><label class="form-label">Restart Command <span style="color:var(--wt-dim)">(optional, self-healing)</span></label>
+                <input type="text" name="svc_restart" class="form-control" placeholder="systemctl restart jellyfin"></div>
+            <div class="form-check mb-3">
+                <input class="form-check-input" type="checkbox" name="svc_enabled" id="svcEnabled" checked>
+                <label class="form-check-label" for="svcEnabled">Monitoring enabled</label>
+            </div>
+            <button type="submit" class="btn btn-wt">Save Service</button>
+        </form>
+        <hr style="border-color:var(--wt-border)">
+        <h6>Current Services</h6>
+        {% for name, app in config.apps.items() %}
+        <div class="d-flex justify-content-between align-items-center py-1">
+            <span><b>{{ name }}</b> <span class="latency">{{ app.type }} · {{ app.url }} · {{ 'on' if app.enabled else 'off' }}</span></span>
+            <form method="post" onsubmit="return confirm('Remove {{ name }} from monitoring?')">
+                <input type="hidden" name="action" value="service_delete">
+                <input type="hidden" name="svc_name" value="{{ name }}">
+                <button class="btn btn-outline-danger btn-sm"><i class="bi bi-trash"></i></button>
+            </form>
+        </div>
+        {% endfor %}
+    </div>
+
+    <div class="panel">
+        <h6>User Accounts</h6>
+        <form method="post" class="mb-3">
+            <input type="hidden" name="action" value="user">
+            <div class="row">
+                <div class="col-md-5 mb-2"><input type="text" name="new_username" class="form-control" placeholder="Username" required></div>
+                <div class="col-md-4 mb-2"><input type="password" name="new_password" class="form-control" placeholder="Password" required></div>
+                <div class="col-md-3 mb-2">
+                    <select name="new_role" class="form-select"><option value="User">User</option><option value="Admin">Admin</option></select>
+                </div>
+            </div>
+            <button type="submit" class="btn btn-wt">Save User</button>
+        </form>
+        {% for username, record in config.users.items() %}
+        <div class="d-flex justify-content-between align-items-center py-1">
+            <span><b>{{ username }}</b> <span class="latency">{{ record.role }}</span></span>
+            {% if username != session.get('user') %}
+            <form method="post" onsubmit="return confirm('Delete user {{ username }}?')">
+                <input type="hidden" name="action" value="user_delete">
+                <input type="hidden" name="username" value="{{ username }}">
+                <button class="btn btn-outline-danger btn-sm"><i class="bi bi-trash"></i></button>
+            </form>
+            {% endif %}
+        </div>
+        {% endfor %}
+    </div>
+</div>
+</div>
+{% endblock %}

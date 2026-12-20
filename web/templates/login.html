@@ -1,0 +1,24 @@
+{% extends "base.html" %}
+{% block title %}Sign in · Media Watchtower{% endblock %}
+{% block auth_content %}
+<div class="auth-wrap">
+    <div class="auth-card">
+        <div class="text-center mb-4">
+            {% if config.custom_logo_url %}
+                <img src="{{ config.custom_logo_url }}" style="max-height:52px;max-width:100%;object-fit:contain" alt="Watchtower">
+            {% else %}
+                <div style="font-size:2.2rem;color:var(--wt-accent)"><i class="bi bi-broadcast-pin"></i></div>
+                <h4 class="mt-2 mb-0">Media Watchtower</h4>
+                <div class="kpi-sub">Authenticate to open the console</div>
+            {% endif %}
+        </div>
+        {% if error %}<div class="alert alert-danger py-2">{{ error }}</div>{% endif %}
+        <form method="post">
+            <div class="mb-3"><input type="text" name="username" class="form-control" placeholder="Username" autocomplete="username" required autofocus></div>
+            <div class="mb-3"><input type="password" name="password" class="form-control" placeholder="Password" autocomplete="current-password" required></div>
+            <button type="submit" class="btn btn-wt w-100">Authorize Access</button>
+        </form>
+        <div class="text-center mt-3" style="color:var(--wt-dim);font-size:.78rem">Media Watchtower v{{ version }}</div>
+    </div>
+</div>
+{% endblock %}

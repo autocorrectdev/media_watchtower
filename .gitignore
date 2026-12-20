@@ -1,0 +1,5 @@
+config.json
+.watchtower_secret
+watchtower_runtime.log
+__pycache__/
+*.pyc
