@@ -1,0 +1,174 @@
+{% extends "base.html" %}
+{% block title %}Dashboard · Media Watchtower{% endblock %}
+{% block content %}
+<div class="d-flex flex-wrap justify-content-between align-items-center mb-3">
+    <h3 class="mb-0"><i class="bi bi-speedometer2 me-2"></i>Infrastructure Telemetry</h3>
+    <span class="latency">Live · refreshes every <span id="refresh-sec">10</span>s · <span id="clock"></span></span>
+</div>
+
+{% set down = config.metrics.values() | selectattr('status', 'equalto', 'Unhealthy') | list %}
+{% set degraded = config.metrics.values() | selectattr('status', 'equalto', 'Degraded') | list %}
+<div id="summary" class="summary-banner {% if down %}bad{% elif degraded %}warn{% endif %} mb-4">
+    {{ config.summary or 'Collecting telemetry…' }}
+</div>
+
+<div class="row g-3 mb-4">
+    <div class="col-6 col-xl-3">
+        <div class="panel">
+            <h6><i class="bi bi-cpu me-1"></i> CPU</h6>
+            <div class="kpi-value" id="kpi-cpu">—</div>
+            <div class="kpi-sub" id="kpi-load">load —</div>
+            <div class="meter"><div id="cpu-bar" style="background:var(--wt-accent);width:0%"></div></div>
+        </div>
+    </div>
+    <div class="col-6 col-xl-3">
+        <div class="panel">
+            <h6><i class="bi bi-memory me-1"></i> Memory</h6>
+            <div class="kpi-value" id="kpi-ram">—</div>
+            <div class="kpi-sub" id="kpi-ram-sub">—</div>
+            <div class="meter"><div id="ram-bar" style="background:var(--wt-green);width:0%"></div></div>
+        </div>
+    </div>
+    <div class="col-6 col-xl-3">
+        <div class="panel">
+            <h6><i class="bi bi-hdd me-1"></i> Storage</h6>
+            <div class="kpi-value" id="kpi-disk">—</div>
+            <div class="kpi-sub" id="kpi-disk-sub">—</div>
+            <div class="meter"><div id="disk-bar" style="background:var(--wt-amber);width:0%"></div></div>
+        </div>
+    </div>
+    <div class="col-6 col-xl-3">
+        <div class="panel">
+            <h6><i class="bi bi-activity me-1"></i> Network</h6>
+            <div class="kpi-value" style="font-size:1.35rem"><span id="kpi-net-down">—</span> <small class="kpi-sub">down</small></div>
+            <div class="kpi-value" style="font-size:1.35rem"><span id="kpi-net-up">—</span> <small class="kpi-sub">up</small></div>
+            <div class="kpi-sub" id="kpi-uptime">host uptime —</div>
+        </div>
+    </div>
+</div>
+
+<div class="row g-3 mb-4">
+    <div class="col-lg-8">
+        <div class="panel">
+            <h6>Host load history</h6>
+            <div style="height:220px"><canvas id="hostChart"></canvas></div>
+        </div>
+    </div>
+    <div class="col-lg-4">
+        <div class="panel">
+            <h6>Top processes</h6>
+            <table class="wt-table"><thead><tr><th>Process</th><th class="text-end">CPU %</th><th class="text-end">RAM %</th></tr></thead>
+            <tbody id="proc-body"><tr><td colspan="3" class="kpi-sub">Collecting…</td></tr></tbody></table>
+        </div>
+    </div>
+</div>
+
+<h5 class="mb-3"><i class="bi bi-hdd-network me-2"></i>Monitored Services</h5>
+<div class="row g-3 mb-4" id="service-grid">
+    {% for name, metric in config.metrics.items() %}
+    <div class="col-md-6 col-xl-4">
+        <div class="panel">
+            <div class="d-flex justify-content-between align-items-start">
+                <div>
+                    <div style="font-weight:700;font-size:1.05rem">{{ name }}</div>
+                    <div class="latency">{{ config.apps[name].url if config.apps.get(name) else '' }}</div>
+                </div>
+                <span class="pill pill-{{ metric.status | lower | replace(' ', '') | replace('offlinedata', 'offline') }}" data-pill="{{ name }}">{{ metric.status }}</span>
+            </div>
+            <p class="mt-2 mb-1" style="font-size:.87rem" data-log="{{ name }}">{{ metric.log }}</p>
+            <div class="d-flex gap-3 latency">
+                <span data-latency="{{ name }}">{% if metric.latency_ms is not none %}{{ metric.latency_ms }} ms{% else %}— ms{% endif %}</span>
+                <span data-uptime="{{ name }}"></span>
+            </div>
+            <div data-extra="{{ name }}" class="latency mt-1">
+                {% for k, v in metric.extra.items() %}<span class="me-2">{{ k | replace('_', ' ') }}: <b>{{ v }}</b></span>{% endfor %}
+            </div>
+            <div class="strip" data-strip="{{ name }}">
+                {% for ok in metric.strip %}<span class="{{ 'up' if ok else 'down' }}"></span>{% endfor %}
+            </div>
+        </div>
+    </div>
+    {% endfor %}
+</div>
+
+<div class="panel">
+    <h6><i class="bi bi-clock-history me-1"></i> Event log</h6>
+    <div id="event-feed">
+        {% for e in config.events[:12] %}
+        <div class="event-row"><span class="event-ts">{{ e.ts | int }}</span><span>{{ e.message }}</span></div>
+        {% else %}
+        <div class="kpi-sub">No events yet. Status changes, alerts and self-heal attempts will appear here.</div>
+        {% endfor %}
+    </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+const fmtBytes = n => n == null ? '—' : (n >= 1e9 ? (n/1e9).toFixed(1)+' GB' : n >= 1e6 ? (n/1e6).toFixed(1)+' MB' : Math.round(n/1e3)+' KB');
+const fmtRate = n => n == null ? '—' : (n >= 1e6 ? (n/1e6).toFixed(1)+' MB/s' : Math.round(n/1e3)+' KB/s');
+const fmtDur = s => { if (s == null) return '—'; const d = Math.floor(s/86400), h = Math.floor(s%86400/3600), m = Math.floor(s%3600/60); return (d?d+'d ':'')+(h?h+'h ':'')+m+'m'; };
+const fmtTs = ts => new Date(ts*1000).toLocaleString([], {month:'short', day:'numeric', hour:'2-digit', minute:'2-digit'});
+
+let hostChart;
+function initChart(labels, cpu, ram) {
+    const ctx = document.getElementById('hostChart');
+    hostChart = new Chart(ctx, { type: 'line',
+        data: { labels, datasets: [
+            { label: 'CPU %', data: cpu, borderColor: '#4f8ff7', backgroundColor: 'rgba(79,143,247,.12)', fill: true, tension: .3, pointRadius: 0 },
+            { label: 'RAM %', data: ram, borderColor: '#3fb68b', backgroundColor: 'rgba(63,182,139,.10)', fill: true, tension: .3, pointRadius: 0 }]},
+        options: { responsive: true, maintainAspectRatio: false, interaction: { mode: 'index', intersect: false },
+            scales: { y: { min: 0, max: 100, grid: { color: '#2a2e37' }, ticks: { color: '#9aa0a6' } },
+                      x: { grid: { display: false }, ticks: { color: '#9aa0a6', maxTicksLimit: 8 } } },
+            plugins: { legend: { labels: { color: '#e8eaed' } } } } });
+}
+
+async function refresh() {
+    try {
+        const [m, h] = await Promise.all([fetch('/api/metrics').then(r => r.json()), fetch('/api/history').then(r => r.json())]);
+        document.getElementById('clock').textContent = new Date().toLocaleTimeString();
+        document.getElementById('summary').textContent = m.summary;
+        const host = m.host || {};
+        if (host.cpu_pct != null) {
+            document.getElementById('kpi-cpu').textContent = host.cpu_pct.toFixed(0) + '%';
+            document.getElementById('cpu-bar').style.width = host.cpu_pct + '%';
+            document.getElementById('kpi-load').textContent = 'load ' + (host.load ? host.load.join(' · ') : '—') + (host.cpu_temp ? ' · ' + host.cpu_temp.toFixed(0) + '°C' : '');
+            document.getElementById('kpi-ram').textContent = host.ram_pct.toFixed(0) + '%';
+            document.getElementById('ram-bar').style.width = host.ram_pct + '%';
+            document.getElementById('kpi-ram-sub').textContent = fmtBytes(host.ram_used) + ' of ' + fmtBytes(host.ram_total);
+            const root = (host.disks || []).find(d => d.mount === '/') || (host.disks || [])[0];
+            if (root) { document.getElementById('kpi-disk').textContent = root.pct.toFixed(0) + '%';
+                        document.getElementById('disk-bar').style.width = root.pct + '%';
+                        document.getElementById('kpi-disk-sub').textContent = root.mount + ' · ' + fmtBytes(root.used) + ' of ' + fmtBytes(root.total); }
+            document.getElementById('kpi-net-down').textContent = fmtRate(host.net_down_bps);
+            document.getElementById('kpi-net-up').textContent = fmtRate(host.net_up_bps);
+            document.getElementById('kpi-uptime').textContent = 'host uptime ' + fmtDur(host.uptime_sec);
+            const tb = document.getElementById('proc-body');
+            tb.innerHTML = (host.top_processes || []).map(p => `<tr><td>${p.name}</td><td class="text-end">${p.cpu}</td><td class="text-end">${p.ram}</td></tr>`).join('') || '<tr><td colspan="3" class="kpi-sub">No data</td></tr>';
+        }
+        for (const [name, svc] of Object.entries(m.services)) {
+            const pill = document.querySelector(`[data-pill="${CSS.escape(name)}"]`);
+            if (pill) { pill.textContent = svc.status; pill.className = 'pill pill-' + svc.status.toLowerCase().replace(' ', '').replace('offlinedata', 'offline'); }
+            const log = document.querySelector(`[data-log="${CSS.escape(name)}"]`); if (log) log.textContent = svc.log;
+            const lat = document.querySelector(`[data-latency="${CSS.escape(name)}"]`); if (lat) lat.textContent = svc.latency_ms != null ? svc.latency_ms + ' ms' : '— ms';
+            const up = document.querySelector(`[data-uptime="${CSS.escape(name)}"]`); if (up) up.textContent = svc.uptime_pct != null ? svc.uptime_pct + '% uptime' : '';
+            const ex = document.querySelector(`[data-extra="${CSS.escape(name)}"]`);
+            if (ex) ex.innerHTML = Object.entries(svc.extra || {}).map(([k, v]) => `<span class="me-2">${k.replaceAll('_', ' ')}: <b>${v}</b></span>`).join('');
+            const strip = document.querySelector(`[data-strip="${CSS.escape(name)}"]`);
+            if (strip) strip.innerHTML = (svc.strip || []).map(ok => `<span class="${ok ? 'up' : 'down'}"></span>`).join('');
+        }
+        const hist = h.host_history || [];
+        const labels = hist.map(p => new Date(p.t * 1000).toLocaleTimeString([], {hour: '2-digit', minute: '2-digit'}));
+        const cpu = hist.map(p => p.cpu), ram = hist.map(p => p.ram);
+        if (!hostChart) initChart(labels, cpu, ram);
+        else { hostChart.data.labels = labels; hostChart.data.datasets[0].data = cpu; hostChart.data.datasets[1].data = ram; hostChart.update('none'); }
+        const ev = await fetch('/api/events').then(r => r.json());
+        document.getElementById('event-feed').innerHTML = (ev.events || []).slice(0, 12).map(e =>
+            `<div class="event-row"><span class="event-ts">${fmtTs(e.ts)}</span><span></span></div>`).join('') || '<div class="kpi-sub">No events yet.</div>';
+        document.querySelectorAll('#event-feed .event-row span:last-child').forEach((el, i) => { el.textContent = ev.events[i].message; });
+    } catch (e) { /* next tick retries */ }
+}
+refresh();
+setInterval(refresh, 10000);
+</script>
+{% endblock %}

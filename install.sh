@@ -25,7 +25,7 @@ fi
 
 echo "[*] Fetching application package clusters from cloud repository..."
 # FIX: Updated to your exact underscore URL
-git clone "https://github.com/crazymolemusic/media_watchtower.git" "$TARGET_DIR"
+git clone "https://github.com/autocorrectdev/media_watchtower.git" "$TARGET_DIR"
 
 # FIX: Changing directory into the correct folder name
 cd "$TARGET_DIR"

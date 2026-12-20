@@ -1,0 +1,9 @@
+#!/usr/bin/env bash
+# Media Watchtower launcher. Prefers the installed copy under /opt (placed
+# there by the .deb package) and falls back to the checkout beside this
+# script when running straight from a clone.
+if [ -f /opt/media_watchtower/run.py ]; then
+    exec python3 /opt/media_watchtower/run.py "$@"
+fi
+DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+exec python3 "$DIR/run.py" "$@"
