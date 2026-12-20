@@ -8,11 +8,13 @@ def check_dependencies():
     try:
         import flask
         import requests
+        import psutil
+        import bcrypt
     except ImportError:
         print("[*] Base libraries missing. Initializing automated installation workflow...")
         subprocess.run([
             sys.executable, "-m", "pip", "install", 
-            "flask", "requests", "--break-system-packages"
+            "flask", "requests", "psutil", "bcrypt", "--break-system-packages"
         ], check=True)
         os.execv(sys.executable, [sys.executable] + sys.argv)
 
@@ -31,6 +33,7 @@ if __name__ == "__main__":
         if sys.platform == "win32":
             subprocess.run(["taskkill", "/IM", "python.exe", "/F"], capture_output=True)
         else:
+            subprocess.run(["pkill", "-f", "web.routes"], capture_output=True)
             subprocess.run(["pkill", "-f", "app.routes"], capture_output=True)
         print("[+] Environment wiped clean.")
         sys.exit(0)
@@ -62,9 +65,9 @@ if __name__ == "__main__":
 
     assigned_port = int(sys.argv[-1])
     
-    from app.engine import start_telemetry_loop
+    from core.engine import start_telemetry_loop
     import threading
     threading.Thread(target=start_telemetry_loop, daemon=True).start()
 
-    from app.routes import web_app
+    from web.routes import web_app
     web_app.run(host="127.0.0.1", port=assigned_port, debug=False, use_reloader=False)

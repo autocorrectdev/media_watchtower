@@ -1,0 +1,23 @@
+{% extends "base.html" %}
+{% block title %}Setup · Media Watchtower{% endblock %}
+{% block auth_content %}
+<div class="auth-wrap">
+    <div class="auth-card" style="max-width:480px">
+        <div class="text-center mb-4">
+            <div style="font-size:2.2rem;color:var(--wt-accent)"><i class="bi bi-broadcast-pin"></i></div>
+            <h4 class="mt-2 mb-0">Watchtower Setup Wizard</h4>
+            <div class="kpi-sub">Create the administrator account to finish installation</div>
+        </div>
+        {% if error %}<div class="alert alert-danger py-2">{{ error }}</div>{% endif %}
+        <form method="post">
+            <div class="mb-3"><label class="form-label">Admin Username</label><input type="text" name="username" class="form-control" required></div>
+            <div class="mb-3"><label class="form-label">Admin Password</label><input type="password" name="password" class="form-control" required>
+                <div class="form-text" style="color:var(--wt-dim)">Minimum 8 characters, at least 1 numeral. Stored as a bcrypt hash.</div></div>
+            <div class="mb-3"><label class="form-label">Profile Picture URL <span style="color:var(--wt-dim)">(optional)</span></label><input type="text" name="pfp" class="form-control" placeholder="https://…"></div>
+            <div class="mb-3"><label class="form-label">Branding Logo URL <span style="color:var(--wt-dim)">(optional)</span></label><input type="text" name="logo" class="form-control" placeholder="https://…"></div>
+            <div class="mb-3"><label class="form-label">Configuration File</label><input type="text" class="form-control" value="{{ path }}" readonly style="opacity:.6"></div>
+            <button type="submit" class="btn btn-wt w-100">Initialize Watchtower</button>
+        </form>
+    </div>
+</div>
+{% endblock %}
