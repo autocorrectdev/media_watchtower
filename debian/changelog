@@ -1,3 +1,12 @@
+media-watchtower (0.2.0~alpha3-1) unstable; urgency=medium
+
+  * Services with a dedicated Watchtower integration (Jellyfin,
+    Threadfin, Pi-hole and Cluck) now carry a "Trusted by Media
+    Watchtower" checkmark badge in their dashboard details. Generic
+    checks (web, TCP, systemd, Docker) do not.
+
+ -- crazymolemusic <ofelectornic@gmail.com>  Sun, 20 Dec 2026 09:53:00 -0700
+
 media-watchtower (0.2.0~alpha2-1) unstable; urgency=medium
 
   * Cluck is now a first-class monitored service (dedicated check type,

@@ -26,7 +26,7 @@ except ImportError:  # host metrics degrade gracefully without psutil
 BASE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 CONFIG_FILE = os.path.join(BASE_DIR, "config.json")
 
-APP_VERSION = "0.2.0-alpha2"
+APP_VERSION = "0.2.0-alpha3"
 HISTORY_CAP = 240          # samples kept per series (~2h at a 30s interval)
 EVENT_CAP = 120
 STRIP_CAP = 60             # checks shown in the per-service uptime strip
@@ -35,6 +35,10 @@ HEAL_COOLDOWN_SEC = 600
 
 _lock = threading.Lock()
 _net_last = {"t": None, "sent": 0, "recv": 0}
+
+# Service types with a dedicated, maintained integration in Watchtower.
+# Their dashboard cards carry the "Trusted by Media Watchtower" badge.
+TRUSTED_TYPES = {"jellyfin", "threadfin", "pihole", "cluck"}
 
 DEFAULT_APPS = {
     "Jellyfin": {"url": "http://127.0.0.1:8096", "type": "jellyfin", "enabled": True,

@@ -75,6 +75,9 @@
                 </div>
                 <span class="pill pill-{{ metric.status | lower | replace(' ', '') | replace('offlinedata', 'offline') }}" data-pill="{{ name }}">{{ metric.status }}</span>
             </div>
+            {% if config.apps.get(name) and config.apps[name].type in ['jellyfin', 'threadfin', 'pihole', 'cluck'] %}
+            <div class="mt-2"><span class="pill-trusted"><i class="bi bi-patch-check-fill"></i> Trusted by Media Watchtower</span></div>
+            {% endif %}
             <p class="mt-2 mb-1" style="font-size:.87rem" data-log="{{ name }}">{{ metric.log }}</p>
             <div class="d-flex gap-3 latency">
                 <span data-latency="{{ name }}">{% if metric.latency_ms is not none %}{{ metric.latency_ms }} ms{% else %}— ms{% endif %}</span>

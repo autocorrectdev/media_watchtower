@@ -11,7 +11,8 @@ from flask import (Flask, Response, jsonify, redirect, render_template,
                    request, session, url_for)
 
 from core import auth
-from core.engine import (APP_VERSION, BASE_DIR, add_event, load_local_vault,
+from core.engine import (APP_VERSION, BASE_DIR, TRUSTED_TYPES, add_event,
+                         load_local_vault,
                          run_infrastructure_poll, save_local_vault,
                          send_discord, summary_status)
 
@@ -328,6 +329,7 @@ def api_metrics():
                 "uptime_pct": (round(100 * m["uptime"] / (m["uptime"] + m["downtime"]), 1)
                                if (m["uptime"] + m["downtime"]) else None),
                 "extra": m.get("extra", {}), "strip": m.get("strip", []),
+                "trusted": vault["apps"].get(name, {}).get("type", "") in TRUSTED_TYPES,
                 "url": vault["apps"].get(name, {}).get("url", ""),
                 "type": vault["apps"].get(name, {}).get("type", ""),
             } for name, m in vault["metrics"].items()
