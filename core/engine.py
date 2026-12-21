@@ -26,7 +26,7 @@ except ImportError:  # host metrics degrade gracefully without psutil
 BASE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 CONFIG_FILE = os.path.join(BASE_DIR, "config.json")
 
-APP_VERSION = "0.2.0-alpha3"
+APP_VERSION = "0.2.0-alpha4"
 HISTORY_CAP = 240          # samples kept per series (~2h at a 30s interval)
 EVENT_CAP = 120
 STRIP_CAP = 60             # checks shown in the per-service uptime strip

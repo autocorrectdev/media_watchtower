@@ -37,11 +37,20 @@ fi
 if [ -d "$TARGET_DIR/.git" ]; then
     echo "[*] Existing install found. Updating in place (config.json is kept)..."
     cd "$TARGET_DIR"
+    # Older clones still point at the pre-rename repository URL. GitHub
+    # redirects it today, but never trust a redirect with your updates.
+    git remote set-url origin "$REPO_URL"
     git fetch origin
-    if [ -n "$BRANCH" ]; then
-        git checkout "$BRANCH"
+    if [ -z "$BRANCH" ]; then
+        BRANCH="$(git rev-parse --abbrev-ref origin/HEAD | sed 's#^origin/##')"
     fi
-    git pull --ff-only
+    # This directory is an install, not a development checkout: tracked
+    # files always reset to the published branch, so a locally edited
+    # file (an old run.py, say) can never block the update. Untracked
+    # files - config.json, .venv, logs - are left exactly as they are.
+    git reset --hard HEAD
+    git checkout "$BRANCH" 2>/dev/null || git checkout -B "$BRANCH" "origin/$BRANCH"
+    git reset --hard "origin/$BRANCH"
 else
     echo "[*] Downloading Media Watchtower..."
     if [ -n "$BRANCH" ]; then

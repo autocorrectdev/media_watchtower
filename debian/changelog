@@ -1,3 +1,15 @@
+media-watchtower (0.2.0~alpha4-1) unstable; urgency=medium
+
+  * Installer fix: an existing install whose tracked files were locally
+    modified (e.g. an edited run.py) made git refuse the branch switch
+    and aborted the update. The installer now resets tracked files to
+    the published branch - it is an install directory, not a checkout -
+    while untracked files (config.json, .venv, logs) are preserved.
+    It also rewrites a stale pre-rename remote URL to the current
+    repository instead of trusting GitHub's redirect.
+
+ -- crazymolemusic <ofelectornic@gmail.com>  Sun, 20 Dec 2026 10:12:00 -0700
+
 media-watchtower (0.2.0~alpha3-1) unstable; urgency=medium
 
   * Services with a dedicated Watchtower integration (Jellyfin,
