@@ -11,10 +11,12 @@ from flask import (Flask, Response, jsonify, redirect, render_template,
                    request, session, url_for)
 
 from core import auth
-from core.engine import (APP_VERSION, BASE_DIR, TRUSTED_TYPES, add_event,
-                         load_local_vault,
-                         run_infrastructure_poll, save_local_vault,
-                         send_discord, summary_status)
+from core.engine import (APP_VERSION, BASE_DIR, RUNTIME, TRUSTED_TYPES,
+                         add_event, apply_update, check_for_update,
+                         control_service, diagnose_service, load_local_vault,
+                         restart_watchtower, run_infrastructure_poll,
+                         save_local_vault, send_discord, service_controllable,
+                         stop_watchtower, summary_status)
 
 web_app = Flask(__name__, template_folder="templates")
 
@@ -207,6 +209,8 @@ def settings():
                     "type": request.form.get("svc_type", "web"),
                     "enabled": "svc_enabled" in request.form,
                     "restart_cmd": (request.form.get("svc_restart") or "").strip(),
+                    "stop_cmd": (request.form.get("svc_stop") or "").strip(),
+                    "start_cmd": (request.form.get("svc_start") or "").strip(),
                     "api_key": (request.form.get("svc_api_key") or "").strip(),
                 }
                 vault["metrics"].setdefault(name, {
@@ -330,6 +334,7 @@ def api_metrics():
                                if (m["uptime"] + m["downtime"]) else None),
                 "extra": m.get("extra", {}), "strip": m.get("strip", []),
                 "trusted": vault["apps"].get(name, {}).get("type", "") in TRUSTED_TYPES,
+                "controllable": service_controllable(vault["apps"].get(name, {})),
                 "url": vault["apps"].get(name, {}).get("url", ""),
                 "type": vault["apps"].get(name, {}).get("type", ""),
             } for name, m in vault["metrics"].items()
@@ -349,3 +354,65 @@ def api_history():
 def api_events():
     vault = load_local_vault()
     return jsonify({"events": vault.get("events", [])})
+
+
+# ------------------------------------------------- control, diagnose, update
+
+@web_app.route("/api/service/<name>/control", methods=["POST"])
+@admin_required
+def api_service_control(name):
+    action = (request.get_json(silent=True) or {}).get("action", "")
+    if action not in ("stop", "start", "restart"):
+        return jsonify({"ok": False, "message": "Unknown action."}), 400
+    vault = load_local_vault()
+    ok, message = control_service(vault, name, action)
+    return jsonify({"ok": ok, "message": message})
+
+
+@web_app.route("/api/diagnose/<name>")
+@login_required
+def api_diagnose(name):
+    vault = load_local_vault()
+    return jsonify(diagnose_service(vault, name))
+
+
+@web_app.route("/api/system")
+@admin_required
+def api_system():
+    return jsonify({
+        "version": APP_VERSION,
+        "port": RUNTIME.get("port"),
+        "process_uptime_sec": int(time.time() - RUNTIME["started"]),
+    })
+
+
+@web_app.route("/api/system/check-update", methods=["POST"])
+@admin_required
+def api_check_update():
+    return jsonify(check_for_update())
+
+
+@web_app.route("/api/system/update", methods=["POST"])
+@admin_required
+def api_apply_update():
+    vault = load_local_vault()
+    ok, message = apply_update(vault)
+    return jsonify({"ok": ok, "message": message})
+
+
+@web_app.route("/api/system/restart", methods=["POST"])
+@admin_required
+def api_restart():
+    vault = load_local_vault()
+    add_event(vault, "control", "Watchtower restarted from the web UI.")
+    save_local_vault(vault)
+    restart_watchtower(delay=1.0)
+    return jsonify({"ok": True, "message": "Watchtower is restarting — refresh in about 10 seconds."})
+
+
+@web_app.route("/api/system/stop", methods=["POST"])
+@admin_required
+def api_stop():
+    vault = load_local_vault()
+    stop_watchtower(vault)
+    return jsonify({"ok": True, "message": "Watchtower is stopping. Start it again from the host terminal (./install.sh or python3 run.py)."})

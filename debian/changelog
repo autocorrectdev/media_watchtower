@@ -1,3 +1,22 @@
+media-watchtower (0.2.0~alpha5-1) unstable; urgency=medium
+
+  * In-app updates: the dashboard's Media Watchtower card checks GitHub
+    for newer releases and newer commits on the tracked branch, and can
+    update and restart itself in place (git installs; packaged installs
+    get pointed at the newest .deb). Config and accounts are preserved.
+  * Service control from the dashboard: Stop, Start and Restart buttons
+    per service. systemd and Docker services derive their commands from
+    the unit/container name; other services take optional stop/start
+    commands in Settings (the restart command field already existed).
+    Watchtower itself can be restarted or stopped from its own card.
+  * Diagnostics: a per-service "Diagnose" report - Watchtower's current
+    view, name resolution, TCP probe, local listener identification,
+    HTTP probe, systemd state + journal tail or Docker state + log
+    tail, recent events, and a plain-language verdict naming the most
+    likely layer at fault.
+
+ -- crazymolemusic <ofelectornic@gmail.com>  Sun, 20 Dec 2026 10:27:00 -0700
+
 media-watchtower (0.2.0~alpha4-1) unstable; urgency=medium
 
   * Installer fix: an existing install whose tracked files were locally

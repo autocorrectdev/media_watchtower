@@ -65,7 +65,8 @@ if __name__ == "__main__":
 
     assigned_port = int(sys.argv[-1])
     
-    from core.engine import start_telemetry_loop
+    from core.engine import RUNTIME, start_telemetry_loop
+    RUNTIME["port"] = assigned_port
     import threading
     threading.Thread(target=start_telemetry_loop, daemon=True).start()
 

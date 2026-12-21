@@ -92,8 +92,15 @@
                 <div class="form-text" style="color:var(--wt-dim)">Web types take a URL. TCP takes host:port (e.g. 127.0.0.1:3306). systemd takes a unit name (e.g. jellyfin.service). Docker takes a container name.</div></div>
             <div class="mb-3"><label class="form-label">API Key <span style="color:var(--wt-dim)">(optional, Jellyfin session counts)</span></label>
                 <input type="text" name="svc_api_key" class="form-control"></div>
-            <div class="mb-3"><label class="form-label">Restart Command <span style="color:var(--wt-dim)">(optional, self-healing)</span></label>
+            <div class="mb-3"><label class="form-label">Restart Command <span style="color:var(--wt-dim)">(optional, self-healing + the Restart button)</span></label>
                 <input type="text" name="svc_restart" class="form-control" placeholder="systemctl restart jellyfin"></div>
+            <div class="row">
+                <div class="col-md-6 mb-3"><label class="form-label">Stop Command <span style="color:var(--wt-dim)">(optional)</span></label>
+                    <input type="text" name="svc_stop" class="form-control" placeholder="systemctl stop jellyfin"></div>
+                <div class="col-md-6 mb-3"><label class="form-label">Start Command <span style="color:var(--wt-dim)">(optional)</span></label>
+                    <input type="text" name="svc_start" class="form-control" placeholder="systemctl start jellyfin"></div>
+            </div>
+            <div class="form-text mb-3" style="color:var(--wt-dim)">systemd and Docker services get Stop / Start / Restart automatically from their unit or container name — these fields are for everything else, and override the automatic ones when filled in.</div>
             <div class="form-check mb-3">
                 <input class="form-check-input" type="checkbox" name="svc_enabled" id="svcEnabled" checked>
                 <label class="form-check-label" for="svcEnabled">Monitoring enabled</label>
